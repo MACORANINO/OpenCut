@@ -34,28 +34,25 @@ Thanks to [Vercel](https://vercel.com?utm_source=github-opencut&utm_campaign=oss
 ### Prerequisites
 
 - [Bun](https://bun.sh/docs/installation)
-- [Docker](https://docs.docker.com/get-docker/) and [Docker Compose](https://docs.docker.com/compose/install/)
+- **Option A:** [Docker](https://docs.docker.com/get-docker/) + [Docker Compose](https://docs.docker.com/compose/install/) (recommended — one command)
+- **Option B:** Manual setup without Docker (see below)
 
-> **Note:** Docker is optional but recommended for running the local database and Redis. If you only want to work on frontend features, you can skip it.
+> **Note:** Docker is optional. The database and Redis are only needed for auth and rate limiting. If you only want to work on frontend features, you can skip the infrastructure entirely.
 
-### Setup
+### Option A: Quick start with Docker
 
 1. Fork and clone the repository
 
 2. Copy the environment file:
 
    ```bash
-   # Unix/Linux/Mac
    cp apps/web/.env.example apps/web/.env.local
-
-   # Windows PowerShell
-   Copy-Item apps/web/.env.example apps/web/.env.local
    ```
 
-3. Start the database and Redis:
+3. Start everything:
 
    ```bash
-   docker compose up -d db redis serverless-redis-http
+   docker compose up -d
    ```
 
 4. Install dependencies and start the dev server:
@@ -65,9 +62,79 @@ Thanks to [Vercel](https://vercel.com?utm_source=github-opencut&utm_campaign=oss
    bun dev:web
    ```
 
-The application will be available at [http://localhost:3000](http://localhost:3000).
+The app will be at [http://localhost:3000](http://localhost:3000).
 
-The `.env.example` has sensible defaults that match the Docker Compose config — it should work out of the box.
+### Option B: Manual setup (no Docker)
+
+If you already have PostgreSQL and Redis running locally (e.g. via Homebrew), you can skip Docker entirely.
+
+1. **Install PostgreSQL and Redis** (if not already running):
+
+   ```bash
+   brew install postgresql@14 redis
+   brew services start postgresql@14
+   brew services start redis
+   ```
+
+2. **Create the database user and database:**
+
+   ```bash
+   psql -U "$(whoami)" -d postgres -c "CREATE ROLE opencut WITH LOGIN PASSWORD 'opencut';"
+   psql -U "$(whoami)" -d postgres -c "CREATE DATABASE opencut OWNER opencut;"
+   psql -U "$(whoami)" -d opencut -c "GRANT ALL ON SCHEMA public TO opencut;"
+   ```
+
+3. **Set up environment** (copy from `.env.example` or use the defaults):
+
+   ```bash
+   cp apps/web/.env.example apps/web/.env.local
+   ```
+
+   Generate a real auth secret:
+
+   ```bash
+   openssl rand -base64 32 | pbcopy  # paste into .env.local as BETTER_AUTH_SECRET
+   ```
+
+4. **Install dependencies:**
+
+   ```bash
+   bun install
+   ```
+
+5. **Run database migrations:**
+
+   ```bash
+   cd apps/web
+   bun run db:push:local
+   ```
+
+6. **Start the Redis HTTP proxy** (in one terminal; the Upstash SDK speaks HTTP REST, so a local proxy translates it to the Redis wire protocol):
+
+   ```bash
+   node scripts/redis-proxy.mjs
+   ```
+
+7. **Start the dev server** (in another terminal):
+
+   ```bash
+   cd apps/web
+   bun run dev
+   ```
+
+The app will be at [http://localhost:3000](http://localhost:3000).
+
+#### Next time you develop
+
+PostgreSQL and Redis auto-start on boot (if you ran `brew services start`). You only need:
+
+```bash
+# Terminal 1: Redis HTTP proxy
+node scripts/redis-proxy.mjs
+
+# Terminal 2: Dev server
+cd apps/web && bun run dev
+```
 
 ### Desktop setup
 
